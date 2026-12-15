@@ -177,12 +177,29 @@ async def _handle_salary_credit(db: AsyncSession, data: dict) -> None:
         data={"reference": txn.reference},
     )
 
+    # Confirm any initiated admin pay-ins for this user (FR-32 run history)
+    from app.models import AdminPayin, PayinStatus
+    from datetime import datetime, timezone as _tz
+
+    pending_payins = (
+        await db.execute(
+            select(AdminPayin).where(
+                AdminPayin.user_id == user.id,
+                AdminPayin.status == PayinStatus.initiated,
+            )
+        )
+    ).scalars().all()
+    for p in pending_payins:
+        p.status = PayinStatus.confirmed
+        p.provider_reference = provider_ref
+        p.confirmed_at = datetime.now(_tz.utc)
+
     # Trigger the automatic split for this pay cycle (DB-unique: never double-runs)
     from app.adapters.hepaid import HePaidAdapter as _HP
 
     provider = _HP()
     try:
-        await execute_split(
+        execution = await execute_split(
             db,
             user_id=user.id,
             trigger=ExecutionTrigger.automatic,
@@ -190,6 +207,8 @@ async def _handle_salary_credit(db: AsyncSession, data: dict) -> None:
             provider=provider,
             salary_txn_id=txn.id,
         )
+        for p in pending_payins:
+            p.execution_id = execution.id
     finally:
         await provider.aclose()
     await db.commit()

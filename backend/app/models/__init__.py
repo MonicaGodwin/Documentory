@@ -37,9 +37,11 @@ from app.models.user import (
     VirtualAccount,
     VirtualAccountStatus,
 )
+from app.models.admin import AdminPayin, PayinStatus
 from app.models.webhook import WebhookEvent
 
 __all__ = [
+    "AdminPayin",
     "AuditLog",
     "AuthToken",
     "Beneficiary",
@@ -56,6 +58,7 @@ __all__ = [
     "LedgerEntry",
     "Notification",
     "NotificationPreference",
+    "PayinStatus",
     "RuleExecution",
     "RuleExecutionStatus",
     "RuleMethod",

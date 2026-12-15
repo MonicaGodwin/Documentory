@@ -10,6 +10,7 @@ from app.api.routes import (
     auth as auth_routes,
 )
 from app.api.routes import (
+    admin,
     beneficiaries,
     dashboard,
     kyc,
@@ -35,8 +36,45 @@ logger = structlog.get_logger("paysplit")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("paysplit.starting", env=settings.app_env)
+    await _bootstrap()
     yield
     logger.info("paysplit.stopping")
+
+
+async def _bootstrap() -> None:
+    """Idempotent startup: sync schema, seed admin account if none exists."""
+    from sqlalchemy import select
+
+    from app.core.security import hash_password
+    from app.db import Base, SessionLocal, engine
+    from app.models import User, UserRole
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with SessionLocal() as db:
+        admin_exists = (
+            await db.execute(select(User).where(User.role == UserRole.admin))
+        ).first()
+        if not admin_exists:
+            admin_email = "admin@paysplit.dev"
+            admin_password = "Admin123!"  # change after first login in production
+            db.add(
+                User(
+                    first_name="Admin",
+                    last_name="PaySplit",
+                    email=admin_email,
+                    password_hash=hash_password(admin_password),
+                    email_verified=True,
+                    role=UserRole.admin,
+                )
+            )
+            await db.commit()
+            logger.warning(
+                "admin.seeded",
+                email=admin_email,
+                note="default password — change it after first login",
+            )
 
 
 app = FastAPI(
@@ -64,6 +102,7 @@ app.include_router(splits.router)
 app.include_router(transactions.router)
 app.include_router(dashboard.router)
 app.include_router(webhooks.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")

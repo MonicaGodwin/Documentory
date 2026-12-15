@@ -11,6 +11,9 @@ import SplitRules from './pages/SplitRules'
 import Settings from './pages/Settings'
 import Kyc from './pages/Kyc'
 import AppLayout from './pages/AppLayout'
+import AdminApp from './admin/AdminApp'
+import AdminOverview from './admin/AdminOverview'
+import AdminUsers, { AdminSettings, AdminUserDetailPage } from './admin/AdminUsers'
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -51,6 +54,14 @@ export default function App() {
             <Route path="/split-rules" element={<SplitRules />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/kyc" element={<Kyc />} />
+          </Route>
+          {/* Admin — separate shell; backend also enforces role=admin */}
+          <Route path="/admin" element={<AdminApp />}>
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<AdminOverview />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="users/:id" element={<AdminUserDetailPage />} />
+            <Route path="settings" element={<AdminSettings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
