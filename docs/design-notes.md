@@ -247,6 +247,38 @@ Breadcrumb: Dashboard / Profile & Setting.
 - Stat cards: **Total Savings Value ₦700,000** · **This Month's Savings ₦252,500** · **100% …** · **50% …** (labels blurred — likely savings rate / allocation rate)
 - Charts: **Salary Allocation & Split Cash Flow ₦850,000** (same chart as dashboard) · **Salary Partition** donut (₦237,500 remaining) + wallet/beneficiary split.
 
+### 15. Admin dashboard (frames: "Admin Login", "Overview", "Manage Users" — pasted)
+
+**Admin app shell:** PaySplit logo · nav: **Overview · Manage Users · Settings** · search · bell · avatar ("Marcus").
+
+**Admin Login (separate white card on light-grey):** "Welcome back! / Please enter your details to log in to your account." · Email + Password (eye) · "Remember for 30 days" + "Forgot password" · CTA **Confirm** · footer: "PaySplit 2026 · Terms of Use · Privacy Policies" + locale pickers (English / United State).
+
+**Overview page:** "Good Afternoon, Marcus!" + full date.
+Stat cards (4):
+| Card | Sample | Sub |
+|---|---|---|
+| Total Users | 8 | "Enrolled Employees" + **View all** link |
+| Verified Users | 5 | "5% verification rate" |
+| Pending Verification | 1 | "Pending compliance ID review" |
+| Total Salary Paid | **₦55,612,500** | "disbursed to 7 employees" |
+
+- **Recent Users** card (search): Employee (name + email) · Joined · Verification (Verified) · Status (Active) · Action (eye →) · "Showing 5 of 7" + **View all ›**
+- **Recent Salary payment** card (search): Employee · Pay ID (`pay-out-8234`) · Status (**Completed**) · Amount (₦550,000) · Action (download) · "View Full Ledger ›"
+
+**Manage Users page:** breadcrumb Dashboard / Manage Users · same 3 stat cards.
+**All Employee** table: search + filter **All · Verified · Unverified**; columns: Employee · Country (Nigeria) · Date joined · KYC Verification (**Verified** badge + "BVN + Biometric (Selfie)") · Salary Account ("Providus Bank / PaySplit", ****2343) · Pay Date (25th) · **Action: "Pay salary" blue button + eye** · pagination. ← *pay-in entry point = this button (FR-32)*
+
+**User detail** (Samuel Osie · Verified · email · Country · Joined):
+Stat cards: **Active Wallet 3** (cumulative ₦2,760,000) · **Saved Beneficiaries 4** (across 3 categories) · **Active Split Rule 3** · **Expected Salary Date 25th of month**
+Tabs: **Transactions · Split · Wallets · Beneficiary · Profile & Verification**
+- **Transactions** — "Financial Activity": search + All|Wallet|Beneficiary; Reference · Destination · Category · Date · Status · Amount (same rows as customer app)
+- **Split** — "All Split Rules": search + All|Active|Paused; Rule Name · Destination · Method · Date Created · Allocated This Month
+- **Wallets** — same wallet cards (targets/sliders) + "All Wallet Activity" (All|Money in|Money out)
+- **Beneficiary** — "All Beneficiary": Recipient/Entry · Bank Name · Account Number (masked) · Category · **Next pay (Nov 25th)** · Action icons (view / delete) · filter All|Active|Paused
+- **Profile & Verification** — **Account Details**: Account Number 1029384756 (copy) · Account Name · Bank Name "Providus Bank / PaySplit"; **Other Details** (salary amount, phone(s), masked account); **KYC Verification Checklist**: **Biometric Selfie** — Submitted 2026-02-14 — "by Automated Liveness AI" — **Approved** (green) · **BVN** — Submitted 2026-02-14 — **Approved** (green)
+
+**Not in Figma (build from PRD):** Settings page (admin name/phone/password — FR-33), pay-in confirmation modal + split breakdown + run history (FR-32). "Pay salary" button opens the pay-in flow we design per FR-32: review account + active rules → amount → confirm → breakdown.
+
 ## Screens pending (user to paste)
 - [ ] Dashboard
 - [ ] Split-rule builder

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     dojah_app_id: str = ""
     dojah_secret_key: str = ""
-    dojah_base_url: str = "https://api.dojah.io"
+    dojah_base_url: str = "https://sandbox.dojah.io"  # sandbox; override with DOJAH_BASE_URL for live
 
     smtp_host: str = "smtp.zeptomail.com"
     smtp_port: int = 465

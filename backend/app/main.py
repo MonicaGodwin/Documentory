@@ -6,6 +6,19 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes import (
+    auth as auth_routes,
+)
+from app.api.routes import (
+    beneficiaries,
+    dashboard,
+    kyc,
+    rules,
+    splits,
+    transactions,
+    wallets,
+    webhooks,
+)
 from app.config import settings
 
 structlog.configure(
@@ -40,6 +53,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(auth_routes.router)
+app.include_router(kyc.router)
+app.include_router(wallets.router)
+app.include_router(beneficiaries.router)
+app.include_router(rules.router)
+app.include_router(splits.router)
+app.include_router(transactions.router)
+app.include_router(dashboard.router)
+app.include_router(webhooks.router)
 
 
 @app.get("/health")
