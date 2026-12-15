@@ -37,7 +37,11 @@ logger = structlog.get_logger("paysplit")
 async def lifespan(app: FastAPI):
     logger.info("paysplit.starting", env=settings.app_env)
     await _bootstrap()
+    from app.services.scheduler import start_scheduler, stop_scheduler
+
+    start_scheduler()
     yield
+    stop_scheduler()
     logger.info("paysplit.stopping")
 
 

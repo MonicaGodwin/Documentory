@@ -34,6 +34,7 @@ from app.services import ledger
 from app.services.email import Email, send_email
 from app.services.notifications import notify
 from app.services.split_engine import execute_split
+from app.services.transfers import settle_transfer
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 logger = structlog.get_logger("webhooks")
@@ -216,112 +217,17 @@ async def _handle_salary_credit(db: AsyncSession, data: dict) -> None:
 
 
 async def _handle_transfer(db: AsyncSession, event_type: str, data: dict) -> None:
-    """Settle an in-flight beneficiary transfer from the provider's verdict."""
-    provider_ref = str(data.get("id") or "")
-    status_str = str(data.get("status") or "").lower()
-    if not provider_ref:
-        return
+    """Settle an in-flight beneficiary transfer from the provider's verdict.
 
-    txn = (
-        await db.execute(
-            select(FinancialTransaction).where(
-                FinancialTransaction.provider_reference == provider_ref
-            )
-        )
-    ).scalar_one_or_none()
-    if txn is None:
-        # try by our reference field
-        our_ref = str(data.get("reference") or "")
-        txn = (
-            await db.execute(
-                select(FinancialTransaction).where(
-                    FinancialTransaction.reference == our_ref
-                )
-            )
-        ).scalar_one_or_none()
-    if txn is None:
-        logger.warning("webhook.transfer_unknown", provider_ref=provider_ref)
-        return
-    if txn.status in (TxnStatus.success, TxnStatus.failed, TxnStatus.reversed):
-        logger.info("webhook.transfer_already_final", reference=txn.reference)
-        return
-
-    amount = int(data.get("amount") or txn.amount_minor)
-    salary_acct = await ledger.get_or_create_account(
-        db, kind=LedgerAccountKind.salary, name="Salary account", user_id=txn.user_id
+    Delegates to `services.transfers.settle_transfer` — the same code path the
+    scheduler's reconcile job uses, so webhook and poll verdicts behave alike.
+    """
+    status = str(data.get("status") or event_type.split(".")[-1])
+    await settle_transfer(
+        db,
+        provider_ref=str(data.get("id") or data.get("reference") or ""),
+        status=status,
+        amount_minor=int(data["amount"]) if data.get("amount") else None,
+        failure_reason=str(data.get("failureReason") or "") or None,
+        source="webhook",
     )
-    clearing = await ledger.get_or_create_account(
-        db, kind=LedgerAccountKind.clearing, name="Clearing"
-    )
-    external_out = await ledger.get_or_create_account(
-        db, kind=LedgerAccountKind.external_out, name="External payouts"
-    )
-    user = (await db.execute(select(User).where(User.id == txn.user_id))).scalar_one()
-
-    if event_type == "transfer.succeeded" or status_str == "succeeded":
-        txn.status = TxnStatus.success
-        await ledger.append_entries(
-            db,
-            txn,
-            [
-                (external_out.id, EntryDirection.debit, amount),
-                (clearing.id, EntryDirection.credit, amount),
-            ],
-        )
-        await notify(
-            db, user=user, type="transfer_success",
-            title="Transfer delivered",
-            body=f"₦{amount // 100:,} to {txn.description or 'beneficiary'} succeeded.",
-            data={"reference": txn.reference},
-        )
-    elif event_type == "transfer.failed" or status_str == "failed":
-        txn.status = TxnStatus.failed
-        txn.failure_reason = str(data.get("failureReason") or "Transfer failed")
-        # refund: clearing → salary (never leave a wrong permanent deduction)
-        await ledger.append_entries(
-            db,
-            txn,
-            [
-                (salary_acct.id, EntryDirection.debit, amount),
-                (clearing.id, EntryDirection.credit, amount),
-            ],
-        )
-        await notify(
-            db, user=user, type="transfer_failed",
-            title="Transfer failed",
-            body=(
-                f"₦{amount // 100:,} to {txn.description or 'beneficiary'} failed — "
-                "the funds are back in your salary account."
-            ),
-            data={"reference": txn.reference},
-        )
-        send_email(
-            Email(
-                to=user.email,
-                subject="PaySplit — transfer failed",
-                text=(
-                    f"Hi {user.first_name},\n\nYour transfer {txn.reference} "
-                    f"failed: {txn.failure_reason}\n\nFunds have been returned to "
-                    "your salary account.\n\n— PaySplit"
-                ),
-            )
-        )
-    elif event_type == "transfer.reversed" or status_str == "reversed":
-        txn.status = TxnStatus.reversed
-        # money came back from the beneficiary: external_out → salary
-        await ledger.append_entries(
-            db,
-            txn,
-            [
-                (salary_acct.id, EntryDirection.debit, amount),
-                (external_out.id, EntryDirection.credit, amount),
-            ],
-        )
-        await notify(
-            db, user=user, type="transfer_reversed",
-            title="Transfer reversed",
-            body=f"₦{amount // 100:,} ({txn.reference}) was reversed by the receiving bank.",
-            data={"reference": txn.reference},
-        )
-    logger.info("webhook.transfer_settled", reference=txn.reference,
-                event=event_type, status=txn.status.value)

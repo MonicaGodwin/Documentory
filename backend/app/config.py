@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     smtp_from_name: str = "PaySplit"
     smtp_from_address: str = "no-reply@talentnation.ai"
 
+    # Pay-cycle scheduler (disabled in tests — jobs are idempotent scans
+    # anyway, but tests should not fire background work)
+    scheduler_enabled: bool = True
+    scheduler_jobstore_path: str = "scheduler_jobs.db"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
