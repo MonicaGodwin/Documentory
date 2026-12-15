@@ -30,3 +30,7 @@ logs/
 # Coverage
 htmlcov/
 .coverage
+
+# Local dev database
+backend/*.db
+backend/*.db-journal
