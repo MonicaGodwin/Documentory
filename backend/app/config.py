@@ -6,7 +6,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # cwd .env first (backend/.env), repo-root .env as fallback (README setup
+    # puts it at the root); real environment variables always win.
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_file_encoding="utf-8", extra="ignore"
+    )
 
     app_env: str = "development"
     secret_key: str = "dev-secret-change-me"
@@ -30,6 +34,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from_name: str = "PaySplit"
     smtp_from_address: str = "no-reply@talentnation.ai"
+
+    # Pay-cycle scheduler (disabled in tests — jobs are idempotent scans
+    # anyway, but tests should not fire background work)
+    scheduler_enabled: bool = True
+    scheduler_jobstore_path: str = "scheduler_jobs.db"
 
     @property
     def cors_origin_list(self) -> list[str]:

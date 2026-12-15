@@ -1,47 +1,71 @@
-import { useQuery } from '@tanstack/react-query'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import type { ReactNode } from 'react'
+import Landing from './pages/Landing'
+import Dashboard from './pages/Dashboard'
+import Transactions from './pages/Transactions'
+import Destinations from './pages/Destinations'
+import WalletDetail from './pages/WalletDetail'
+import BeneficiaryDetail from './pages/BeneficiaryDetail'
+import SplitRules from './pages/SplitRules'
+import Settings from './pages/Settings'
+import Kyc from './pages/Kyc'
+import AppLayout from './pages/AppLayout'
+import AdminApp from './admin/AdminApp'
+import AdminOverview from './admin/AdminOverview'
+import AdminUsers, { AdminSettings, AdminUserDetailPage } from './admin/AdminUsers'
 
-/**
- * PaySplit — app shell scaffold.
- * Full UI (landing, auth, dashboard, split rules…) is built to match the Figma;
- * this verifies the stack end to end: React 19 + Tailwind 4 + TanStack Query → FastAPI.
- */
+function Protected({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth()
+  if (loading)
+    return (
+      <div className="min-h-screen grid place-items-center bg-neutral-950 text-white">
+        Loading…
+      </div>
+    )
+  if (!user) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+function HomeGate() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  return user ? <Navigate to="/dashboard" replace /> : <Landing />
+}
+
 export default function App() {
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: async () => {
-      const res = await fetch('/api/health')
-      if (!res.ok) throw new Error('API unreachable')
-      return (await res.json()) as { status: string; service: string }
-    },
-    retry: 1,
-  })
-
   return (
-    <div className="min-h-screen bg-neutral-950 text-white">
-      <header className="flex items-center justify-between px-8 py-5 border-b border-white/10">
-        <span className="font-semibold tracking-tight">PaySplit</span>
-        <span
-          data-testid="api-status"
-          className={`text-sm px-3 py-1 rounded-full ${
-            health.isSuccess
-              ? 'bg-emerald-500/15 text-emerald-400'
-              : health.isError
-                ? 'bg-red-500/15 text-red-400'
-                : 'bg-white/10 text-white/60'
-          }`}
-        >
-          API {health.isPending ? 'checking…' : health.isSuccess ? 'connected' : 'offline'}
-        </span>
-      </header>
-      <main className="px-8 py-16 max-w-3xl">
-        <h1 className="text-4xl font-bold tracking-tight">
-          We automate salary partitions that ignite financial clarity.
-        </h1>
-        <p className="mt-4 text-white/60">
-          Scaffold ready — building the full product (auth, KYC, wallets, split rules,
-          ledger) against the Figma designs.
-        </p>
-      </main>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomeGate />} />
+          <Route
+            element={
+              <Protected>
+                <AppLayout />
+              </Protected>
+            }
+          >
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/transactions" element={<Transactions />} />
+            <Route path="/destination" element={<Destinations />} />
+            <Route path="/destination/wallet/:id" element={<WalletDetail />} />
+            <Route path="/destination/beneficiary/:id" element={<BeneficiaryDetail />} />
+            <Route path="/split-rules" element={<SplitRules />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/kyc" element={<Kyc />} />
+          </Route>
+          {/* Admin — separate shell; backend also enforces role=admin */}
+          <Route path="/admin" element={<AdminApp />}>
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<AdminOverview />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="users/:id" element={<AdminUserDetailPage />} />
+            <Route path="settings" element={<AdminSettings />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }

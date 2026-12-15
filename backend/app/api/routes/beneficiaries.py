@@ -145,6 +145,67 @@ async def create_beneficiary(
     return _out(b, None)
 
 
+@router.get("/banks", summary="Bank list for the beneficiary form")
+async def list_banks(user: User = Depends(require_verified)):
+    """Banks via HePaid; falls back to a static list if the provider is down."""
+    hepaid = HePaidAdapter()
+    try:
+        data = await hepaid._request("GET", "/banks")
+        banks = data if isinstance(data, list) else data.get("banks", [])
+        return {
+            "banks": [
+                {"code": str(b.get("code") or b.get("bankCode")),
+                 "name": b.get("name") or b.get("bankName")}
+                for b in banks
+            ]
+        }
+    except ProviderError:
+        return {
+            "banks": [
+                {"code": "058", "name": "GTBank"},
+                {"code": "033", "name": "UBA"},
+                {"code": "044", "name": "Access Bank"},
+                {"code": "232", "name": "Sterling Bank"},
+                {"code": "076", "name": "Polaris Bank"},
+                {"code": "057", "name": "Fidelity Bank"},
+                {"code": "011", "name": "First Bank"},
+                {"code": "035", "name": "Wema Bank"},
+                {"code": "234", "name": "Zenith Bank"},
+                {"code": "050", "name": "Ecobank"},
+            ]
+        }
+    finally:
+        await hepaid.aclose()
+
+
+@router.get("/resolve", summary="Account name lookup ('All Details ✓')")
+async def resolve_account(
+    bank_code: str,
+    account_number: str,
+    user: User = Depends(require_verified),
+):
+    rate_limit(f"resolve:{user.id}", limit=30, window_seconds=300)
+    hepaid = HePaidAdapter()
+    try:
+        resolved = await hepaid.resolve_account(
+            bank_code=bank_code, account_number=account_number
+        )
+    except ProviderError as exc:
+        raise HTTPException(
+            status_code=422 if not exc.retryable else 503,
+            detail={"code": exc.code or "lookup_failed",
+                    "message": "We couldn't verify that account number."},
+        ) from exc
+    finally:
+        await hepaid.aclose()
+    return {
+        "bank_code": resolved.bank_code,
+        "bank_name": resolved.bank_name,
+        "account_number": resolved.account_number,
+        "account_name": resolved.account_name,
+    }
+
+
 @router.get("/{beneficiary_id}")
 async def beneficiary_detail(
     beneficiary_id: str,
