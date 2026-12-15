@@ -21,9 +21,9 @@ Build in progress against a 1-week timebox.
 | Split engine (idempotent pay-cycle runs, skip/refund logic) | ✅ tested |
 | Wallets / beneficiaries / rules / splits / transactions API | ✅ 30+ endpoints |
 | Web UI (landing, auth, dashboard, rules builder, KYC, settings) | ✅ |
-| Admin dashboard | ⏳ next |
-| Scheduler (salary-date reminders, transfer reconciliation) | ⏳ |
-| Deployment (Render + Vercel) + demo video | ⏳ |
+| Admin dashboard (overview, manage users, FR-32 pay-ins, user detail) | ✅ |
+| Scheduler (pay-cycle backstop, transfer reconcile, reminders) | ✅ tested |
+| Deployment (Render + Vercel) + demo video | ⏳ in progress |
 
 ## Architecture
 
@@ -144,7 +144,51 @@ Without keys the app still runs: auth works (OTP email falls back to the server 
 cd backend && .venv/bin/python -m pytest
 ```
 
-23 tests covering: money helpers (floor rounding, bounds), ledger invariants (balanced journals, derived balances, positive-amount constraints), auth flow (register → OTP → verify → gates), split engine (percentage base, insufficient-funds skips, duplicate-run prevention, refund-on-failure, pending reservation), and an end-to-end API journey.
+27 tests covering: money helpers (floor rounding, bounds), ledger invariants (balanced journals, derived balances, positive-amount constraints), auth flow (register → OTP → verify → gates), split engine (percentage base, insufficient-funds skips, duplicate-run prevention, refund-on-failure, pending reservation), scheduler jobs (once-per-cycle backstop, idempotent transfer reconcile, de-duplicated reminders), and an end-to-end API journey.
+
+Tests run against `backend/paysplit_test.db` (set in `tests/conftest.py`) — they can never wipe your dev database.
+
+## Deployment (Render + Vercel)
+
+Both tiers run on free plans. The backend needs a public HTTPS URL so HePaid
+webhooks can reach it; the frontend is a static build.
+
+### 1. Backend → Render
+
+1. Push the repo to GitHub.
+2. Render → **New → Blueprint** → select this repo → it reads [`render.yaml`](render.yaml)
+   (creates `paysplit-api` web service + free Postgres).
+3. In the service's **Environment**, fill the keys marked `sync: false`:
+   `HEPAID_SECRET_KEY`, `HEPAID_WEBHOOK_SECRET`, `DOJAH_APP_ID`,
+   `DOJAH_SECRET_KEY`, `SMTP_USERNAME`, `SMTP_PASSWORD`.
+   `SECRET_KEY` is auto-generated; `DATABASE_URL` comes from the blueprint.
+4. Deploy → note the URL, e.g. `https://paysplit-api.onrender.com`
+   (health: `/health`, Swagger: `/docs`).
+5. HePaid console → Webhooks → set URL to `https://<your-render-url>/webhooks/hepaid`
+   with the signing secret from the brief.
+
+`db.py` normalises Render's `postgres://…` URL to the `postgresql+asyncpg://`
+driver automatically, and the app self-bootstraps on start (schema sync +
+admin seed `admin@paysplit.dev` — change `Admin123!` after first login).
+
+### 2. Frontend → Vercel
+
+1. Vercel → **New Project** → import the repo → set:
+   - **Framework:** Vite
+   - **Build command:** `npm run build` (root of `frontend/`)
+   - **Output directory:** `dist`
+2. Edit [`frontend/vercel.json`](frontend/vercel.json) and replace
+   `https://paysplit-api.onrender.com` with your Render URL — this rewrite
+   proxies `/api/*` to the backend so the browser stays same-origin.
+3. Deploy → open the Vercel URL: register, verify (OTP falls back to the
+   backend log), and use the app end to end.
+
+### 3. Smoke checklist after deploy
+
+- `GET <render>/health` → `{"status":"ok"}`
+- Frontend register → login → dashboard
+- Admin: `/admin` → `admin@paysplit.dev` / `Admin123!`
+- `POST <render>/webhooks/hepaid` returns 401/400 for a bad signature (endpoint live)
 
 ## Approach
 

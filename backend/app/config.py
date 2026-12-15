@@ -6,7 +6,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # cwd .env first (backend/.env), repo-root .env as fallback (README setup
+    # puts it at the root); real environment variables always win.
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_file_encoding="utf-8", extra="ignore"
+    )
 
     app_env: str = "development"
     secret_key: str = "dev-secret-change-me"

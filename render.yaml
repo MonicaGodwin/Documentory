@@ -1,0 +1,42 @@
+# PaySplit — Render blueprint (backend + Postgres, free tier)
+# Deploy: Render → New → Blueprint → point at this repo.
+# After the first deploy, copy the web-service URL into frontend/vercel.json.
+databases:
+  - name: paysplit-db
+    plan: free
+    databaseName: paysplit
+    user: paysplit
+
+services:
+  - type: web
+    name: paysplit-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # db.py normalises Render's postgres:// URL to postgresql+asyncpg://
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paysplit-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true          # JWT signing key — auto-generated, never committed
+      - key: APP_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://YOUR-VERCEL-APP.vercel.app   # ← replace after Vercel deploy
+      - key: HEPAID_SECRET_KEY      # test key from the brief (server-side only)
+        sync: false
+      - key: HEPAID_WEBHOOK_SECRET
+        sync: false
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_SECRET_KEY
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+    healthCheckPath: /health
