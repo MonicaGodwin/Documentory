@@ -6,11 +6,17 @@ export class ApiError extends Error {
   status: number
   detail: unknown
   constructor(status: number, detail: unknown) {
-    super(
-      typeof detail === 'string'
-        ? detail
-        : ((detail as { message?: string })?.message ?? 'Request failed'),
-    )
+    // FastAPI errors: string detail, {message}, or 422 detail: [{msg}, …]
+    let message: string
+    if (typeof detail === 'string') message = detail
+    else if (Array.isArray(detail))
+      message =
+        detail
+          .map((d) => (d as { msg?: string })?.msg)
+          .filter(Boolean)
+          .join(' · ') || 'Request failed'
+    else message = (detail as { message?: string })?.message ?? 'Request failed'
+    super(message)
     this.status = status
     this.detail = detail
   }

@@ -161,7 +161,10 @@ export default function Landing() {
             { name: 'first_name', label: 'First name', type: 'text', half: true },
             { name: 'last_name', label: 'Last name', type: 'text', half: true },
             { name: 'email', label: 'Enter email', type: 'email' },
-            { name: 'password', label: 'Enter password', type: 'password' },
+            {
+              name: 'password', label: 'Enter password', type: 'password',
+              hint: 'At least 8 characters, with at least one letter and one number',
+            },
           ]}
           submitLabel="Continue"
           onSubmit={async (values) => {
@@ -246,6 +249,7 @@ interface FieldDef {
   label: string
   type: string
   half?: boolean
+  hint?: string
 }
 
 function AuthModal({
@@ -298,6 +302,9 @@ function AuthModal({
                   className="mt-1 w-full border border-neutral-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder={f.label}
                 />
+                {f.hint && (
+                  <p className="mt-1 text-[11px] text-neutral-400">{f.hint}</p>
+                )}
               </div>
             ))}
           </div>
