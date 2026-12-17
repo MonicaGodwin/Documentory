@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './auth/AuthContext'
+import { Component } from 'react'
 import type { ReactNode } from 'react'
 import Landing from './pages/Landing'
 import Dashboard from './pages/Dashboard'
@@ -23,6 +24,47 @@ const queryClient = new QueryClient({
     queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false },
   },
 })
+
+/** Turns any render crash into a readable screen instead of a blank page. */
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen bg-neutral-950 text-white grid place-items-center p-6 text-center">
+          <div className="max-w-md">
+            <div className="w-10 h-10 mx-auto rounded-full bg-red-600/20 border border-red-500 grid place-items-center">
+              !
+            </div>
+            <h1 className="mt-4 text-lg font-semibold">Something went wrong</h1>
+            <p className="mt-2 text-sm text-white/60 break-words">
+              {this.state.error.message || String(this.state.error)}
+            </p>
+            <button
+              onClick={() => this.setState({ error: null })}
+              className="mt-5 bg-blue-600 hover:bg-blue-500 rounded-lg px-5 py-2.5 text-sm font-medium"
+            >
+              Try again
+            </button>
+            <button
+              onClick={() => window.location.assign('/dashboard')}
+              className="mt-3 block mx-auto text-xs text-white/50 underline"
+            >
+              Reload app
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -47,6 +89,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<HomeGate />} />
           <Route
@@ -75,6 +118,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
