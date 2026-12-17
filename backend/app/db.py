@@ -9,12 +9,17 @@ from app.config import settings
 
 
 def _async_url(url: str) -> str:
-    """Accept plain `postgres://`/`postgresql://` URLs (Render, Railway, Heroku
-    hand these out) by normalising them to the asyncpg driver SQLAlchemy needs."""
+    """Normalise any provider's Postgres URL for the asyncpg driver:
+    - `postgres://` / `postgresql://` → `postgresql+asyncpg://`
+      (Render, Railway, Supabase, Heroku hand these out)
+    - libpq's `sslmode=` param → asyncpg's `ssl=` (Supabase requires SSL)
+    """
     if url.startswith("postgres://"):
-        return "postgresql+asyncpg://" + url[len("postgres://"):]
-    if url.startswith("postgresql://") and "+asyncpg" not in url:
-        return "postgresql+asyncpg://" + url[len("postgresql://"):]
+        url = "postgresql+asyncpg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://") and "+asyncpg" not in url:
+        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+    if "sslmode=" in url:
+        url = url.replace("sslmode=", "ssl=")
     return url
 
 
