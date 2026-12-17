@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import type { ReactNode } from 'react'
 import Landing from './pages/Landing'
@@ -14,6 +15,14 @@ import AppLayout from './pages/AppLayout'
 import AdminApp from './admin/AdminApp'
 import AdminOverview from './admin/AdminOverview'
 import AdminUsers, { AdminSettings, AdminUserDetailPage } from './admin/AdminUsers'
+
+// Shared TanStack Query client — every page's useQuery depends on this being
+// mounted above the router (App-level, so both customer and admin shells get it).
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false },
+  },
+})
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -35,8 +44,9 @@ function HomeGate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomeGate />} />
           <Route
@@ -66,6 +76,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   )
 }
