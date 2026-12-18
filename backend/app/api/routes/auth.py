@@ -12,10 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import client_ip, get_current_user, rate_limit, require_verified, utcnow
 from app.api.schemas.auth import (
     AuthResult,
+    ForgotPasswordIn,
     LoginIn,
     RegisterIn,
     RefreshIn,
     ResendCodeIn,
+    ResetPasswordIn,
     TokenPair,
     UserOut,
     VerifyEmailIn,
@@ -32,7 +34,7 @@ from app.core.security import (
 )
 from app.db import get_db
 from app.models import AuthToken, NotificationPreference, User
-from app.services.email import send_email, verification_code_email
+from app.services.email import password_reset_email, send_email, verification_code_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -175,3 +177,86 @@ async def refresh(payload: RefreshIn, db: AsyncSession = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(require_verified)):
     return UserOut.model_validate(user)
+
+
+# --------------------------------------------------------------------------
+# Password reset (FR-33): emailed single-use code → new password.
+# --------------------------------------------------------------------------
+
+
+async def _send_reset_code(db: AsyncSession, user: User) -> None:
+    # one live code at a time: retire any unused reset tokens first
+    stale = (
+        await db.execute(
+            select(AuthToken).where(
+                AuthToken.user_id == user.id,
+                AuthToken.kind == "password_reset",
+                AuthToken.used_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    for r in stale:
+        r.used_at = utcnow()
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(
+        AuthToken(
+            user_id=user.id,
+            kind="password_reset",
+            token_hash=hash_token(f"{user.id}:password_reset:{code}"),
+            expires_at=utcnow() + timedelta(minutes=CODE_TTL_MINUTES),
+        )
+    )
+    await db.commit()
+    email = password_reset_email(code, user.first_name)
+    email.to = user.email
+    send_email(email)
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+async def forgot_password(
+    payload: ForgotPasswordIn, request: Request, db: AsyncSession = Depends(get_db)
+):
+    rate_limit(f"forgot:{client_ip(request)}", limit=5, window_seconds=900)
+    rate_limit(f"forgot:{client_ip(request)}:{payload.email}", limit=3, window_seconds=900)
+    user = (
+        await db.execute(select(User).where(User.email == payload.email.lower()))
+    ).scalar_one_or_none()
+    if user:
+        await _send_reset_code(db, user)
+    # 202 always — never reveal whether the email has an account
+    return {"message": "If that email has an account, a reset code has been sent"}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    payload: ResetPasswordIn, request: Request, db: AsyncSession = Depends(get_db)
+):
+    rate_limit(
+        f"reset:{client_ip(request)}:{payload.email}", limit=10, window_seconds=900
+    )
+    user = (
+        await db.execute(select(User).where(User.email == payload.email.lower()))
+    ).scalar_one_or_none()
+    invalid = HTTPException(status_code=400, detail="Invalid or expired code")
+    if user is None:
+        raise invalid
+
+    row = (
+        await db.execute(
+            select(AuthToken).where(
+                AuthToken.user_id == user.id,
+                AuthToken.kind == "password_reset",
+                AuthToken.used_at.is_(None),
+                AuthToken.expires_at > utcnow(),
+            )
+        )
+    ).scalars().first()
+    expected_hash = hash_token(f"{user.id}:password_reset:{payload.code}")
+    if row is None or row.token_hash != expected_hash:
+        raise invalid
+
+    row.used_at = utcnow()
+    user.password_hash = hash_password(payload.new_password)
+    await db.commit()
+    return {"message": "Password updated — sign in with your new password"}

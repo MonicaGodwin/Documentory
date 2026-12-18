@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError, apiPost } from '../lib/api'
+import ForgotPasswordModal from '../auth/ForgotPasswordModal'
 
 type Modal =
   | null
@@ -9,6 +10,7 @@ type Modal =
   | 'register'
   | 'otp'
   | 'welcome'
+  | 'forgot'
 
 /**
  * Landing page (Figma: "Landing Page" frames) — dark hero + white auth modals.
@@ -130,7 +132,9 @@ export default function Landing() {
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" defaultChecked /> Remember for 30 days
               </label>
-              <button type="button" className="text-blue-600">Forgot password?</button>
+              <button type="button" className="text-blue-600" onClick={() => setModal('forgot')}>
+                Forgot password?
+              </button>
             </div>
           }
           submitLabel="Continue"
@@ -149,6 +153,10 @@ export default function Landing() {
             } finally { setBusy(false) }
           }}
         />
+      )}
+
+      {modal === 'forgot' && (
+        <ForgotPasswordModal onClose={close} onDone={() => setModal('login')} />
       )}
 
       {modal === 'register' && (

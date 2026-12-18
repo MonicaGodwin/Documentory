@@ -70,6 +70,26 @@ def send_email(email: Email) -> bool:
     return send_email_sync(email)
 
 
+def password_reset_email(code: str, first_name: str) -> Email:
+    return Email(
+        to="",  # filled by caller
+        subject=f"{code} is your PaySplit password reset code",
+        text=(
+            f"Hi {first_name},\n\nYour PaySplit password reset code is: {code}\n\n"
+            "It expires in 10 minutes. Choose a new password on the app using this code.\n"
+            "If you did not request this, ignore this email — your password stays unchanged.\n\n"
+            "— PaySplit"
+        ),
+        html=(
+            f"<p>Hi {first_name},</p>"
+            f"<p>Your PaySplit password reset code is:</p>"
+            f'<p style="font-size:28px;font-weight:bold;letter-spacing:6px">{code}</p>'
+            "<p>It expires in 10 minutes. If you did not request this, ignore this email.</p>"
+            "<p>— PaySplit</p>"
+        ),
+    )
+
+
 def verification_code_email(code: str, first_name: str) -> Email:
     return Email(
         to="",  # filled by caller

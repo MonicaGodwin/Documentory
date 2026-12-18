@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError } from '../lib/api'
+import ForgotPasswordModal from '../auth/ForgotPasswordModal'
 
 /**
  * Admin area (Figma: "Admin Login", "Overview", "Manage Users").
@@ -24,6 +25,7 @@ function AdminLogin() {
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [forgotOpen, setForgotOpen] = useState(false)
 
   return (
     <div className="min-h-screen bg-neutral-100 grid place-items-center p-4">
@@ -77,7 +79,13 @@ function AdminLogin() {
             <label className="flex items-center gap-1.5">
               <input type="checkbox" defaultChecked /> Remember for 30 days
             </label>
-            <button type="button" className="text-blue-600">Forgot password?</button>
+            <button
+              type="button"
+              className="text-blue-600"
+              onClick={() => setForgotOpen(true)}
+            >
+              Forgot password?
+            </button>
           </div>
           <button
             disabled={busy}
@@ -91,6 +99,12 @@ function AdminLogin() {
           <span>🌐 English</span>
         </div>
       </div>
+      {forgotOpen && (
+        <ForgotPasswordModal
+          onClose={() => setForgotOpen(false)}
+          onDone={() => setForgotOpen(false)}
+        />
+      )}
     </div>
   )
 }
