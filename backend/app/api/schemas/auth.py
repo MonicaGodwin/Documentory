@@ -39,6 +39,25 @@ class VerifyEmailIn(BaseModel):
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_rules(cls, v: str) -> str:
+        if not PASSWORD_RULE.match(v):
+            raise ValueError(
+                "Password must be at least 8 characters and contain a letter and a number"
+            )
+        return v
+
+
 class ResendCodeIn(BaseModel):
     email: EmailStr
 
