@@ -1,9 +1,10 @@
-"""Transactional email channel (ZeptoMail SMTP) with dev/test fallback.
+"""Transactional email channel (Brevo SMTP) with dev/test fallback.
 
-Real integration: aiosmtplib over SSL to smtp.zeptomail.com using the supplied
-credentials. When SMTP is unconfigured or unreachable (local sandbox without
-network), messages fall back to an in-memory outbox + structured log so the
-verification flow stays testable. The deployed app sends real email.
+Real integration: smtplib over SSL (465) or STARTTLS (587) to the configured
+relay — dialects auto-fallback so either port works. When SMTP is unconfigured
+or unreachable (local sandbox without network), messages fall back to an
+in-memory outbox + structured log so the verification flow stays testable.
+The deployed app sends real email.
 """
 
 from __future__ import annotations
@@ -42,12 +43,50 @@ def _render(subject: str, text: str, html: str | None) -> EmailMessage:
     return msg
 
 
+def _connect():
+    """Connect to the SMTP relay, trying the configured dialect first.
+
+    Brevo supports implicit SSL (465) and STARTTLS (587) and operators
+    commonly configure either one. On failure we automatically retry the
+    other port/dialect instead of hanging until the send times out.
+    """
+    host = settings.smtp_host
+    configured_port = settings.smtp_port
+    configured_mode = "ssl" if configured_port == 465 else "starttls"
+    attempts = [(configured_port, configured_mode)]
+    for port, mode in ((587, "starttls"), (465, "ssl")):
+        if (port, mode) != (configured_port, configured_mode):
+            attempts.append((port, mode))
+
+    last_error: Exception = RuntimeError("no SMTP attempt made")
+    for port, mode in attempts:
+        try:
+            if mode == "ssl":
+                smtp = smtplib.SMTP_SSL(host, port, timeout=10)
+            else:
+                smtp = smtplib.SMTP(host, port, timeout=10)
+                smtp.ehlo()
+                smtp.starttls()
+                smtp.ehlo()
+            return smtp
+        except Exception as exc:  # noqa: BLE001 — try the next dialect
+            last_error = exc
+            logger.warning(
+                "email.connect_retry",
+                port=port,
+                mode=mode,
+                error=str(exc)[:150],
+                env=settings.app_env,
+            )
+    raise last_error
+
+
 def send_email_sync(email: Email) -> bool:
-    """Send via ZeptoMail SMTP (SSL 465). Returns False on fallback."""
+    """Send via SMTP relay (SSL or STARTTLS with auto-fallback). Returns False on fallback."""
     msg = _render(email.subject, email.text, email.html)
     msg.replace_header("To", email.to)
     try:
-        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
+        with _connect() as smtp:
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
             smtp.send_message(msg)
