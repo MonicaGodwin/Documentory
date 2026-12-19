@@ -1,10 +1,11 @@
-"""Transactional email channel (Brevo SMTP) with dev/test fallback.
+"""Transactional email channel (Brevo HTTPS API or SMTP) with dev/test fallback.
 
-Real integration: smtplib over SSL (465) or STARTTLS (587) to the configured
-relay — dialects auto-fallback so either port works. When SMTP is unconfigured
-or unreachable (local sandbox without network), messages fall back to an
+Production path: Brevo's REST API over HTTPS (port 443) when BREVO_API_KEY is
+configured — required on Render's free tier, which blocks outbound SMTP ports
+25/465/587 (connections silently time out). Local/dev path: smtplib over
+SSL (465) or STARTTLS (587) with dialect auto-fallback. When neither is
+configured or reachable (sandbox without network), messages fall back to an
 in-memory outbox + structured log so the verification flow stays testable.
-The deployed app sends real email.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
 
+import httpx
 import structlog
 
 from app.config import settings
@@ -81,16 +83,60 @@ def _connect():
     raise last_error
 
 
-def send_email_sync(email: Email) -> bool:
-    """Send via SMTP relay (SSL or STARTTLS with auto-fallback). Returns False on fallback."""
-    msg = _render(email.subject, email.text, email.html)
-    msg.replace_header("To", email.to)
+def _send_brevo_api(email: Email) -> bool:
+    """Send over Brevo's HTTPS API (port 443 — allowed on Render free tier)."""
+    payload: dict = {
+        "sender": {"name": settings.smtp_from_name, "email": settings.smtp_from_address},
+        "to": [{"email": email.to}],
+        "subject": email.subject,
+        "textContent": email.text,
+    }
+    if email.html:
+        payload["htmlContent"] = email.html
+    try:
+        resp = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            json=payload,
+            headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+            timeout=15,
+        )
+        if resp.status_code in (200, 201):
+            logger.info(
+                "email.sent",
+                to=email.to,
+                subject=email.subject,
+                channel="brevo_api",
+                env=settings.app_env,
+            )
+            return True
+        logger.warning(
+            "email.api_failed",
+            to=email.to,
+            subject=email.subject,
+            status=resp.status_code,
+            error=resp.text[:200],
+            env=settings.app_env,
+        )
+        return False
+    except Exception as exc:  # noqa: BLE001 — any transport failure falls back
+        logger.warning(
+            "email.api_failed",
+            to=email.to,
+            subject=email.subject,
+            error=str(exc)[:200],
+            env=settings.app_env,
+        )
+        return False
+
+
+def _send_smtp(msg: EmailMessage, email: Email) -> bool:
+    """Send via SMTP relay (SSL or STARTTLS with auto-fallback)."""
     try:
         with _connect() as smtp:
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
             smtp.send_message(msg)
-        logger.info("email.sent", to=email.to, subject=email.subject)
+        logger.info("email.sent", to=email.to, subject=email.subject, channel="smtp")
         return True
     except Exception as exc:  # noqa: BLE001 — any transport failure falls back
         logger.warning(
@@ -100,9 +146,23 @@ def send_email_sync(email: Email) -> bool:
             error=str(exc)[:200],
             env=settings.app_env,
         )
-        if outbox_enabled:
-            outbox.append(msg)
         return False
+
+
+def send_email_sync(email: Email) -> bool:
+    """Send via Brevo HTTPS API (if configured) or SMTP; outbox fallback."""
+    msg = _render(email.subject, email.text, email.html)
+    msg.replace_header("To", email.to)
+
+    if settings.brevo_api_key:
+        sent = _send_brevo_api(email)
+    else:
+        sent = _send_smtp(msg, email)
+    if sent:
+        return True
+    if outbox_enabled:
+        outbox.append(msg)
+    return False
 
 
 def send_email(email: Email) -> bool:

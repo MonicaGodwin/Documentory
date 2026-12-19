@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     smtp_from_name: str = "PaySplit"
     smtp_from_address: str = "no-reply@talentnation.ai"
 
+    # Brevo HTTPS API (port 443) — the production email channel: Render's free
+    # tier blocks outbound SMTP ports 25/465/587 since Sept 2025.
+    brevo_api_key: str = ""
+
     # Pay-cycle scheduler (disabled in tests — jobs are idempotent scans
     # anyway, but tests should not fire background work)
     scheduler_enabled: bool = True

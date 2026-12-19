@@ -119,7 +119,8 @@ Open **http://localhost:5173** — everything runs through this one URL.
 | `HEPAID_SECRET_KEY` | your `hp_test_sk_…` key (HePaid console) |
 | `HEPAID_WEBHOOK_SECRET` | `whsec_…` (HePaid console → Webhooks) |
 | `DOJAH_APP_ID` / `DOJAH_SECRET_KEY` | Dojah sandbox credentials |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | ZeptoMail SMTP credentials |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Brevo SMTP credentials (local dev) |
+| `BREVO_API_KEY` | Brevo **API key** (Settings → SMTP & API → API keys) — required on Render free tier, which blocks SMTP ports; email then goes over Brevo's HTTPS API |
 
 Without keys the app still runs: auth works (OTP email falls back to the server log), provider calls fail gracefully with clear error messages.
 
